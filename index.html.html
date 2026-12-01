@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gift Exchange Wheel</title>
+<style>
+:root{color-scheme:dark;--bg:#101827;--panel:#182438;--muted:#a8b4c7;--gold:#f7c96b;--pink:#f18bb5;--mint:#73d7bd}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#243751,#101827 65%);color:#f7f8fb;font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+main{width:min(960px,94vw);margin:0 auto;padding:28px 0 48px}.top{text-align:center;margin-bottom:22px}.top h1{font-size:clamp(2rem,5vw,3rem);margin:0}.top p{color:var(--muted);margin:8px 0}
+.panel{background:rgba(24,36,56,.94);border:1px solid #33445e;border-radius:22px;padding:20px;box-shadow:0 18px 45px #0005;margin:16px 0}
+.layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(260px,.8fr);gap:18px;align-items:start}
+.wheel-wrap{display:grid;place-items:center;position:relative;margin:4px auto 18px;width:min(100%,430px);aspect-ratio:1}
+canvas{width:100%;height:100%;filter:drop-shadow(0 12px 18px #0007)}
+.pointer{position:absolute;top:-5px;left:50%;transform:translateX(-50%);z-index:2;width:0;height:0;border-left:17px solid transparent;border-right:17px solid transparent;border-top:36px solid var(--gold);filter:drop-shadow(0 3px 3px #0008)}
+button{border:0;border-radius:14px;padding:13px 18px;font-size:1rem;font-weight:750;cursor:pointer;background:linear-gradient(135deg,#f7c96b,#f18bb5);color:#1c2330}
+button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#2a3b54;color:#f7f8fb;border:1px solid #536680}.danger{background:#533344;color:#ffe9f0;border:1px solid #9b5872}
+.actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.big{width:min(100%,340px);font-size:1.15rem;padding:16px}
+.roomline{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;color:var(--muted);font-size:.95rem}.roomcode{font-weight:800;color:var(--gold);letter-spacing:.12em}
+.status{min-height:25px;text-align:center;color:var(--mint);font-weight:650;margin:10px 0}
+.result{text-align:center;min-height:100px;display:grid;place-content:center}.result small{color:var(--muted)}.result strong{font-size:clamp(2rem,7vw,3rem);color:var(--gold)}
+h2{font-size:1.2rem;margin:0 0 12px}.muted{color:var(--muted)}ul{padding-left:22px;margin:8px 0}li{padding:4px 0}.picked li{color:#b6c1d1}
+input,textarea{width:100%;background:#101a2a;border:1px solid #536680;color:white;border-radius:12px;padding:12px;font:inherit}
+textarea{min-height:112px;resize:vertical}.field{display:grid;gap:7px;margin:12px 0}.hidden{display:none!important}.pill{display:inline-block;background:#263b52;border-radius:99px;padding:5px 10px;color:#c8d5e5;font-size:.85rem}
+footer{text-align:center;color:var(--muted);font-size:.85rem;margin-top:20px}
+@media(max-width:720px){.layout{grid-template-columns:1fr}.panel{padding:16px}.wheel-wrap{width:min(88vw,390px)}}
+</style>
+</head>
+<body>
+<main>
+ <header class="top"><h1>🎁 Gift Exchange Wheel</h1><p>One shared wheel. Everyone sees every pick, wherever they are.</p></header>
+ <section class="panel" id="joinPanel">
+  <h2>Join or create your group</h2>
+  <p class="muted">Create a room to get a shareable link, or enter a room code someone sent you.</p>
+  <div class="field"><label for="names">Names for a new gift exchange (one per line)</label><textarea id="names">Pam
+Chris
+Jenny
+Gillian
+Harrison
+Dylan
+Owen
+Laura
+Logan
+Ronan</textarea></div>
+  <div class="actions"><button id="createBtn">Create shared wheel</button></div>
+  <div class="field"><label for="roomInput">Or join with a room code</label><input id="roomInput" placeholder="e.g. 8KQ4TZ" maxlength="8"></div>
+  <div class="actions"><button class="secondary" id="joinBtn">Join room</button></div>
+  <p class="status" id="joinStatus" role="status"></p>
+ </section>
+
+ <section id="game" class="hidden">
+  <div class="roomline"><span class="pill">SHARED ROOM</span><span>Room code: <span class="roomcode" id="roomCode"></span></span><button class="secondary" id="copyLink" style="padding:7px 11px;font-size:.85rem">Copy invite link</button></div>
+  <div class="layout">
+   <section class="panel">
+    <div class="wheel-wrap"><div class="pointer"></div><canvas id="wheel" width="800" height="800" aria-label="Gift exchange spinning wheel"></canvas></div>
+    <div class="actions"><button class="big" id="spinBtn">🎡 SPIN THE WHEEL</button></div>
+    <div class="status" id="gameStatus" role="status">Ready when you are!</div>
+    <div class="result" aria-live="polite"><small>Most recent pick</small><strong id="winner">—</strong><small id="winnerSub">No one has been selected yet</small></div>
+   </section>
+   <aside>
+    <section class="panel"><h2>Still in the wheel <span class="pill" id="remainingCount">10</span></h2><ul id="remainingList"></ul></section>
+    <section class="panel"><h2>Picked so far</h2><ol class="picked" id="pickedList"></ol><p class="muted" id="pickedEmpty">The results will appear here for everyone.</p></section>
+    <section class="panel"><h2>Room controls</h2><p class="muted">Anyone in this room can spin or reset the shared exchange.</p><div class="actions"><button class="danger" id="resetBtn">Reset all picks</button></div></section>
+   </aside>
+  </div>
+ </section>
+ <footer>Shared updates use Firebase Realtime Database. Your room link is the invite to the exchange.</footer>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getDatabase, ref, get, set, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+// Add your Firebase project's web-app config here (see README).
+const firebaseConfig = {
+  apiKey: "AIzaSyDPeZ4wBOIjjbqYOF_fR3XdLamEjfpy7rA",
+  authDomain: "family-gift-exchange-c9951.firebaseapp.com",
+  databaseURL: "https://family-gift-exchange-c9951-default-rtdb.firebaseio.com",
+  projectId: "family-gift-exchange-c9951",
+  appId: "1:377371835835:web:4441fd65aee2765431d89e"
+};
+const configured = !Object.values(firebaseConfig).some(v => String(v).startsWith("PASTE_"));
+const $ = id => document.getElementById(id);
+let db, currentRoom, unsubscribe, roomData, angle=0, animating=false;
+const colors=["#e86f8b","#f3b65c","#65bfa7","#6d91d9","#a889d9","#e28d55","#58aebc","#d77cae","#9dbd68","#d6a85e"];
+
+function setJoinStatus(msg){$("joinStatus").textContent=msg}
+function drawWheel(namesOverride=null){
+ const c=$("wheel"),ctx=c.getContext("2d"),cx=400,cy=400,r=375;
+ ctx.clearRect(0,0,800,800);
+ const names=namesOverride || roomData?.remaining||[];
+ if(!names.length){ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fillStyle="#263b52";ctx.fill();ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="bold 38px system-ui";ctx.fillText("All picked!",cx,cy);return}
+ const slice=Math.PI*2/names.length;
+ names.forEach((name,i)=>{
+  const start=angle+i*slice-Math.PI/2;
+  ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,r,start,start+slice);ctx.closePath();ctx.fillStyle=colors[i%colors.length];ctx.fill();
+  ctx.strokeStyle="#fff8";ctx.lineWidth=4;ctx.stroke();
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(start+slice/2);ctx.textAlign="right";ctx.fillStyle="#172033";ctx.font=`bold ${Math.max(18,Math.min(30,330/names.length))}px system-ui`;ctx.fillText(name,r-28,10);ctx.restore();
+ });
+ ctx.beginPath();ctx.arc(cx,cy,55,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();ctx.strokeStyle="#d7dce5";ctx.lineWidth=5;ctx.stroke();
+ ctx.fillStyle="#26344b";ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="bold 28px system-ui";ctx.fillText("GIFT",cx,cy);
+}
+function render(){
+ if(!roomData)return;
+ $("remainingCount").textContent=roomData.remaining.length;
+ $("remainingList").innerHTML="";
+ roomData.remaining.forEach(n=>{const li=document.createElement("li");li.textContent=n;$("remainingList").append(li)});
+ $("pickedList").innerHTML="";
+ (roomData.picked||[]).forEach(n=>{const li=document.createElement("li");li.textContent=n;$("pickedList").append(li)});
+ $("pickedEmpty").classList.toggle("hidden",(roomData.picked||[]).length>0);
+ $("spinBtn").disabled=animating||roomData.remaining.length===0;
+ if(roomData.picked?.length){$("winner").textContent=roomData.picked[roomData.picked.length-1];$("winnerSub").textContent="Selected for everyone in this room";}
+ else{$("winner").textContent="—";$("winnerSub").textContent="No one has been selected yet"}
+ drawWheel();
+}
+async function connect(){
+ if(!configured)throw new Error("Firebase isn't configured yet. Follow the setup steps in README.md.");
+ const app=initializeApp(firebaseConfig);const auth=getAuth(app);await signInAnonymously(auth);db=getDatabase(app);
+}
+function makeCode(){return Math.random().toString(36).slice(2,8).toUpperCase()}
+async function createRoom(){
+ try{
+  setJoinStatus("Connecting…");await connect();
+  const names=$("names").value.split(/\n|,/).map(x=>x.trim()).filter(Boolean);
+  const unique=[...new Set(names)];
+  if(unique.length<2)throw new Error("Enter at least two different names.");
+  if(unique.length!==names.length)throw new Error("Please remove duplicate names.");
+  let code=makeCode(), roomRef=ref(db,"rooms/"+code);
+  while((await get(roomRef)).exists()){code=makeCode();roomRef=ref(db,"rooms/"+code)}
+  await set(roomRef,{names:unique,remaining:unique,picked:[],createdAt:Date.now()});
+  await enterRoom(code);
+ }catch(e){setJoinStatus(e.message)}
+}
+async function joinRoom(){
+ try{setJoinStatus("Joining…");await connect();const code=$("roomInput").value.trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code))throw new Error("Enter a valid 6-character room code.");await enterRoom(code)}
+ catch(e){setJoinStatus(e.message)}
+}
+async function enterRoom(code){
+ const r=ref(db,"rooms/"+code), snap=await get(r);if(!snap.exists())throw new Error("That room wasn't found. Check the code and try again.");
+ currentRoom=code;$("roomCode").textContent=code;$("joinPanel").classList.add("hidden");$("game").classList.remove("hidden");
+ if(unsubscribe)unsubscribe();
+ unsubscribe=onValue(r,s=>{if(s.exists()){roomData=s.val();render()}else{$("gameStatus").textContent="This room no longer exists."}});
+ history.replaceState(null,"",location.pathname+"?room="+code);
+}
+async function spin(){
+ if(animating||!roomData?.remaining?.length)return;
+ animating=true;$("spinBtn").disabled=true;$("gameStatus").textContent="Spinning…";
+ try{
+  // A Realtime Database transaction ensures two devices cannot claim the same name.
+  const r=ref(db,"rooms/"+currentRoom);
+  let chosen=null, namesBefore=[], chosenIndex=-1;
+  const result=await runTransaction(r, current=>{
+   if(!current||!current.remaining?.length)return current;
+   namesBefore=[...current.remaining];
+   const idx=Math.floor(Math.random()*current.remaining.length);
+   chosenIndex=idx;
+   chosen=current.remaining[idx];
+   current.remaining.splice(idx,1);
+   current.picked=current.picked||[];current.picked.push(chosen);
+   current.lastPickedAt=Date.now();
+   return current;
+  });
+  if(!result.committed||!chosen){$("gameStatus").textContent="Everyone has already been picked.";animating=false;render();return}
+  const start=performance.now(),duration=3600,from=angle;
+  const index=chosenIndex,slice=Math.PI*2/namesBefore.length;
+  // Pointer is at the top. Rotate the selected slice to the pointer.
+  const target=((Math.PI*2)-(index*slice+slice/2))%(Math.PI*2);
+  const delta=((target-from%(Math.PI*2))+Math.PI*2)%(Math.PI*2)+Math.PI*2*6;
+  function frame(now){const t=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-t,4);angle=from+delta*ease;drawWheel(namesBefore);if(t<1)requestAnimationFrame(frame);else{angle=target;animating=false;$("gameStatus").textContent="🎉 "+chosen+" was selected!";render()}}
+  requestAnimationFrame(frame);
+ }catch(e){$("gameStatus").textContent="Couldn't spin: "+e.message;animating=false;render()}
+}
+async function reset(){
+ if(!confirm("Reset the shared wheel for everyone? All picks will be cleared."))return;
+ const r=ref(db,"rooms/"+currentRoom);
+ try{await runTransaction(r,current=>{if(!current)return current;current.remaining=[...current.names];current.picked=[];current.lastPickedAt=null;return current});angle=0;$("gameStatus").textContent="The wheel has been reset for everyone."}
+ catch(e){$("gameStatus").textContent="Reset failed: "+e.message}
+}
+$("createBtn").addEventListener("click",createRoom);$("joinBtn").addEventListener("click",joinRoom);$("spinBtn").addEventListener("click",spin);$("resetBtn").addEventListener("click",reset);
+$("copyLink").addEventListener("click",async()=>{const url=location.origin+location.pathname+"?room="+currentRoom;try{await navigator.clipboard.writeText(url);$("gameStatus").textContent="Invite link copied!"}catch{$("gameStatus").textContent=url}});
+const initialRoom=new URLSearchParams(location.search).get("room");if(initialRoom){$("roomInput").value=initialRoom;joinRoom()}
+</script>
+</body>
+</html>
